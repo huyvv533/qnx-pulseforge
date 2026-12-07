@@ -2,6 +2,7 @@ node_modules/
 dist/
 build/
 screenshots/_video_tmp/
+*.webm
 *.tsbuildinfo
 .DS_Store
 Thumbs.db
