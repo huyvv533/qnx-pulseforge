@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QNX 8.0 Engineering Codelab — Deadlock-Free Native IPC &amp; Locked secpol Boot Images</title>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --ink: #0f172a;
+        --muted: #475569;
+        --azure: #0284c7;
+        --gold: #f59e0b;
+        --emerald: #10b981;
+        --border: #e2e8f0;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.6;
+      }
+      header {
+        background: rgba(255, 255, 255, 0.92);
+        backdrop-filter: blur(14px);
+        border-bottom: 1px solid var(--border);
+        padding: 16px 28px;
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+      .shell {
+        max-width: 1180px;
+        margin: 24px auto 60px;
+        padding: 0 20px;
+        display: grid;
+        grid-template-columns: 290px 1fr;
+        gap: 24px;
+      }
+      @media (max-width: 880px) {
+        .shell { grid-template-columns: 1fr; }
+      }
+      .step-nav {
+        background: #ffffff;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 14px;
+        height: fit-content;
+      }
+      .step-btn {
+        width: 100%;
+        text-align: left;
+        padding: 11px 13px;
+        border-radius: 11px;
+        border: 1px solid transparent;
+        background: transparent;
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--muted);
+        cursor: pointer;
+        margin-bottom: 6px;
+      }
+      .step-btn.active {
+        background: rgba(2, 132, 199, 0.1);
+        border-color: rgba(2, 132, 199, 0.3);
+        color: #0369a1;
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 28px;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.05);
+      }
+      pre {
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 16px;
+        border-radius: 12px;
+        overflow-x: auto;
+        font-size: 13px;
+        line-height: 1.55;
+      }
+      .callout {
+        background: #f0f9ff;
+        border-left: 4px solid var(--azure);
+        padding: 13px 16px;
+        border-radius: 10px;
+        margin: 16px 0;
+        font-size: 14px;
+      }
+      .warn {
+        background: #fffbeb;
+        border-left: 4px solid var(--gold);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 16px;
+        border-radius: 11px;
+        border: none;
+        font-weight: 700;
+        font-size: 13.5px;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .btn-azure { background: var(--azure); color: #fff; }
+      .btn-gold { background: var(--gold); color: #fff; }
+      .quiz-opt {
+        display: block;
+        width: 100%;
+        text-align: left;
+        margin: 8px 0;
+        padding: 11px 14px;
+        border-radius: 10px;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .quiz-opt.correct { background: #ecfdf5; border-color: #10b981; color: #065f46; }
+      .quiz-opt.wrong { background: #fef2f2; border-color: #ef4444; color: #991b1b; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <strong style="font-size:17px;">QNX SDP 8.0 Interactive Engineering Codelab</strong>
+        <span style="margin-left:10px;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:#e0f2fe;color:#0369a1;">
+          Duration: 25 mins • QNX Everywhere 8.0 + QEMU x86_64 / aarch64le
+        </span>
+      </div>
+      <a class="btn btn-azure" href="./index.html">← Launch PulseForge 8.0 Studio</a>
+    </header>
+
+    <div class="shell">
+      <nav class="step-nav" aria-label="Codelab Steps">
+        <button class="step-btn active" onclick="showStep(0)">1. Environment &amp; QNX SDP 8.0 Setup</button>
+        <button class="step-btn" onclick="showStep(1)">2. Native IPC &amp; Send-Hierarchy Deadlocks</button>
+        <button class="step-btn" onclick="showStep(2)">3. Priority Inheritance in Resource Managers</button>
+        <button class="step-btn" onclick="showStep(3)">4. Bounded procmgr_ability &amp; secpol</button>
+        <button class="step-btn" onclick="showStep(4)">5. Deterministic mkifs .build &amp; QEMU Boot</button>
+        <button class="step-btn" onclick="showStep(5)">6. Automated CI Gate &amp; Mastery Check</button>
+      </nav>
+
+      <main class="card">
+        <section class="step-pane" id="step-0">
+          <h2>Step 1 — Setting Up QNX SDP 8.0 (QNX Everywhere) &amp; Host Verifier</h2>
+          <p>
+            In <strong>QNX OS 8.0</strong>, device drivers, file systems, and protocol stacks run as isolated user-space processes outside the microkernel (<code>procnto-smp-instr</code>). In this codelab, you will build, verify, and boot a 3-process real-time ADAS LiDAR-to-Brake pipeline targeting <strong>QNX 8.0 on QEMU <code>x86_64</code></strong> (or Raspberry Pi 5 <code>aarch64le</code>).
+          </p>
+          <div class="callout">
+            <strong>Prerequisites:</strong> QNX SDP 8.0 via <em>QNX Everywhere</em> (<code>source ~/qnx800/qnxsdp-env.sh</code>), QEMU (<code>qemu-system-x86_64</code>), and Node.js 20+ for the <code>pulseforge</code> host static verifier.
+          </div>
+          <pre>git clone https://github.com/huyvv533/qnx-pulseforge.git
+cd qnx-pulseforge
+
+# Load QNX SDP 8.0 cross-compilation environment (Linux / macOS / Windows host)
+source ~/qnx800/qnxsdp-env.sh
+
+# Cross-compile all 3 QNX 8.0 processes for x86_64 (or QNX_ARCH=aarch64le)
+cd targets/qnx8-adas-safety
+make QNX_ARCH=x86_64 all</pre>
+          <button class="btn btn-azure" onclick="showStep(1)">Next: Native IPC Deadlocks →</button>
+        </section>
+
+        <section class="step-pane" id="step-1" hidden>
+          <h2>Step 2 — Breaking Synchronous <code>MsgSend()</code> Cycles with <code>MsgSendPulse()</code></h2>
+          <p>
+            QNX synchronous message passing (<code>MsgSend</code> / <code>MsgReceive</code> / <code>MsgReply</code>) transitions the sender thread into <code>STATE_SEND</code> (or <code>STATE_REPLY</code>) until the target server replies. If three processes form a cycle (<code>lidar_resmgr → fusion_service → brake_actuator → lidar_resmgr</code>), all three block forever.
+          </p>
+          <div class="callout warn">
+            <strong>Golden Rule of QNX Microkernel Design:</strong> Arrange all blocking <code>MsgSend()</code> calls into a strict Directed Acyclic Graph (Send Hierarchy). Always deliver upstream notifications or callbacks via non-blocking 40-byte pulses (<code>MsgSendPulse</code>) or <code>MsgDeliverEvent</code>!
+          </div>
+          <pre>/* ANTI-PATTERN (DEADLOCKS): brake_actuator synchronously calls back into lidar_resmgr */
+MsgSend(lidar_fd, &amp;ack, sizeof(ack), NULL, 0);
+
+/* VERIFIED QNX 8.0 PATTERN: non-blocking pulse preserves caller priority without waiting */
+MsgSendPulse(lidar_fd, SIGEV_PULSE_PRIO_INHERIT,
+             PULSE_ACTUATOR_TELEMETRY, (int)rep.applied_decel_mm_s2);</pre>
+          <button class="btn btn-azure" onclick="showStep(2)">Next: Priority Inheritance →</button>
+        </section>
+
+        <section class="step-pane" id="step-2" hidden>
+          <h2>Step 3 — Preserving Microkernel Priority Inheritance on Channels</h2>
+          <p>
+            By default, QNX 8.0 channels automatically perform message-driven <strong>Priority Inheritance</strong>: when a <code>SCHED_FIFO</code> priority-63 thread calls <code>MsgSend()</code> on a priority-20 Resource Manager, <code>procnto-smp-instr</code> elevates the receiving worker thread to priority 63 so medium-priority threads cannot preempt it.
+          </p>
+          <pre>/* BUG (QNX-IPC-002): _NTO_CHF_FIXED_PRIORITY disables priority inheritance! */
+int chid = ChannelCreate(_NTO_CHF_FIXED_PRIORITY);
+
+/* CORRECT QNX 8.0 SERVER CHANNEL: inheritance enabled + clean disconnect/unblock pulses */
+int chid = ChannelCreate(_NTO_CHF_DISCONNECT | _NTO_CHF_UNBLOCK);</pre>
+          <button class="btn btn-azure" onclick="showStep(3)">Next: Mandatory secpol &amp; Abilities →</button>
+        </section>
+
+        <section class="step-pane" id="step-3" hidden>
+          <h2>Step 4 — Subrange-Constrained <code>procmgr_ability()</code> &amp; <code>secpolcompile</code></h2>
+          <p>
+            Safety-critical QNX 8.0 systems isolate every daemon inside a mandatory <code>secpol</code> type domain (<code>type lidar_t;</code>) and drop root privileges right after <code>resmgr_attach()</code>. Whenever a user-space driver needs MMIO register access (<code>PROCMGR_AID_MEM_PHYS</code>), constrain it to the exact physical BAR window with <code>PROCMGR_AOP_SUBRANGE</code>:
+          </p>
+          <pre>procmgr_ability(0,
+    PROCMGR_ADN_NONROOT | PROCMGR_AOP_ALLOW | PROCMGR_AID_PATHSPACE,
+    PROCMGR_ADN_NONROOT | PROCMGR_AOP_SUBRANGE | PROCMGR_AOP_ALLOW | PROCMGR_AID_MEM_PHYS,
+    (uint64_t)0xFE204000ULL, (uint64_t)0xFE204FFFULL,
+    PROCMGR_ADN_NONROOT | PROCMGR_AOP_DENY | PROCMGR_AOP_LOCK | PROCMGR_AID_EOL);
+setregid(101, 101);
+setreuid(101, 101);</pre>
+          <p>Compile the matching mandatory security policy binary:</p>
+          <pre>secpolcompile -o build/x86_64/secpol.bin secpol.txt</pre>
+          <button class="btn btn-azure" onclick="showStep(4)">Next: mkifs Boot Image &amp; QEMU →</button>
+        </section>
+
+        <section class="step-pane" id="step-4" hidden>
+          <h2>Step 5 — Deterministic <code>mkifs</code> Startup Ordering &amp; Booting on QEMU</h2>
+          <p>
+            In <code>qnx8-adas-qemu.build</code>, always load <code>secpol.bin</code> first, spawn servers in reverse topological order with explicit <code>waitfor</code> barriers so <code>name_open()</code> never races at boot, and permanently lock kernel policy with <code>secpolpush -l</code>:
+          </p>
+          <pre>secpolpush /proc/boot/secpol.bin
+
+on -T brake_t  -u 103:103 /proc/boot/brake_actuator &amp;
+waitfor /dev/name/local/adas_brake 5
+
+on -T fusion_t -u 102:102 /proc/boot/fusion_service &amp;
+waitfor /dev/name/local/adas_fusion 5
+
+on -T lidar_t  -u 101:101 /proc/boot/lidar_resmgr &amp;
+waitfor /dev/adas/lidar0 5
+
+secpolpush -l</pre>
+          <p>Build the IFS image and boot QNX 8.0 directly in QEMU:</p>
+          <pre>QNX_BUILD_DIR=build/x86_64 mkifs qnx8-adas-qemu.build build/x86_64/qnx8-adas-qemu.ifs
+qemu-system-x86_64 -m 1024M -smp 4 -cpu max -kernel build/x86_64/qnx8-adas-qemu.ifs -nographic -serial mon:stdio</pre>
+          <button class="btn btn-azure" onclick="showStep(5)">Next: CI Verification &amp; Quiz →</button>
+        </section>
+
+        <section class="step-pane" id="step-5" hidden>
+          <h2>Step 6 — Automating Static Verification with PulseForge &amp; Mastery Check</h2>
+          <p>Run the zero-dependency host CLI against both the verified QNX 8.0 target and the intentional deadlock reproducer:</p>
+          <pre># Passes with 0 findings and emits OASIS SARIF 2.1.0:
+node cli/pulseforge.mjs audit targets/qnx8-adas-safety --sarif build/pulseforge.sarif.json
+
+# Catches QNX-IPC-001 (3-node cycle), QNX-IPC-002 (_NTO_CHF_FIXED_PRIORITY), and QNX-SECPOL-001:
+node cli/pulseforge.mjs audit targets/qnx8-adas-safety/repros</pre>
+
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:22px 0;" />
+          <h3>Interactive Checkpoint: Test Your QNX 8.0 Architecture Mastery</h3>
+          <p><strong>Question:</strong> Which QNX 8.0 mechanism allows a downstream high-priority server (<code>brake_actuator</code>) to notify an upstream Resource Manager (<code>lidar_resmgr</code>) without risking a <code>STATE_SEND</code> deadlock cycle?</p>
+          <button class="quiz-opt" onclick="grade(this, false)">A. Passing _NTO_CHF_FIXED_PRIORITY to ChannelCreate() and calling MsgSend()</button>
+          <button class="quiz-opt" onclick="grade(this, true)">B. Sending a non-blocking pulse via MsgSendPulse(..., SIGEV_PULSE_PRIO_INHERIT, code, value)</button>
+          <button class="quiz-opt" onclick="grade(this, false)">C. Granting unbounded PROCMGR_AID_MEM_PHYS without PROCMGR_AOP_SUBRANGE</button>
+          <p id="quiz-feedback" style="font-weight:700;margin-top:10px;"></p>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      function showStep(idx) {
+        document.querySelectorAll(".step-pane").forEach((el, i) => {
+          el.hidden = i !== idx;
+        });
+        document.querySelectorAll(".step-btn").forEach((btn, i) => {
+          btn.classList.toggle("active", i === idx);
+        });
+      }
+      function grade(btn, ok) {
+        document.querySelectorAll(".quiz-opt").forEach((b) => b.classList.remove("correct", "wrong"));
+        btn.classList.add(ok ? "correct" : "wrong");
+        const fb = document.getElementById("quiz-feedback");
+        fb.textContent = ok
+          ? "✅ Correct! MsgSendPulse() is asynchronous and non-blocking, breaking synchronous Send-Wait cycles while SIGEV_PULSE_PRIO_INHERIT preserves caller scheduling priority."
+          : "❌ Not quite — synchronous MsgSend() blocks the caller, and _NTO_CHF_FIXED_PRIORITY disables priority inheritance. Try Option B!";
+        fb.style.color = ok ? "#065f46" : "#991b1b";
+      }
+    </script>
+  </body>
+</html>

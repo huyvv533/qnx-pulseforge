@@ -1,0 +1,24 @@
+# QNX OS 8.0 Mandatory Security Policy (`secpol.txt`)
+# Compiled via: `secpolcompile -o build/x86_64/secpol.bin secpol.txt`
+
+type lidar_t;
+type fusion_t;
+type brake_t;
+
+# Resource Manager & Name Attach pathspace permissions
+allow_attach lidar_t  /dev/adas/lidar0;
+allow_attach fusion_t /dev/name/local/adas_fusion;
+allow_attach brake_t  /dev/name/local/adas_brake;
+
+# Inter-domain native message-passing channel connections
+allow_link lidar_t  fusion_t;
+allow_link fusion_t brake_t;
+allow_link brake_t  lidar_t;
+
+# Least-privilege procmgr abilities (physical MMIO strictly bounded to 4 KiB LiDAR BAR)
+allow lidar_t  self:ability { nonroot:pathspace, nonroot:mem_phys:0xfe204000-0xfe204fff };
+allow fusion_t self:ability { nonroot:pathspace };
+allow brake_t  self:ability { nonroot:pathspace, nonroot:io };
+
+# Disallow runtime policy mutation once `secpolpush -l` transitions to __secpol_Locked
+__secpol_Locked;

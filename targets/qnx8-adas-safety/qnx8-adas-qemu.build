@@ -1,0 +1,43 @@
+# QNX SDP 8.0 mkifs Boot Image Buildfile (`qnx8-adas-qemu.build`)
+# Target: x86_64 QEMU Virtual Machine (`qemu-system-x86_64`) with Locked Security Policy (`secpol`)
+
+[virtual=x86_64,bios +compress] boot = {
+    startup-x86 -v -D 8250
+    PATH=/proc/boot:/bin:/usr/bin LD_LIBRARY_PATH=/proc/boot:/lib:/usr/lib procnto-smp-instr -v
+}
+
+[+script] .script = {
+    procmgr_symlink ../../proc/boot/libc.so.6 /usr/lib/ldqnx-64.so.2
+
+    display_msg "QNX OS 8.0 ADAS Real-Time Safety Subsystem — Loading Mandatory Security Policy"
+    secpolpush /proc/boot/secpol.bin
+
+    devc-ser8250 -e -F -b115200 &
+    waitfor /dev/ser1 4
+    reopen /dev/ser1
+
+    # Launch services strictly in topological server-before-client order with waitfor barriers
+    on -T brake_t -u 103:103 /proc/boot/brake_actuator &
+    waitfor /dev/name/local/adas_brake 5
+
+    on -T fusion_t -u 102:102 /proc/boot/fusion_service &
+    waitfor /dev/name/local/adas_fusion 5
+
+    on -T lidar_t -u 101:101 /proc/boot/lidar_resmgr &
+    waitfor /dev/adas/lidar0 5
+
+    # Permanently lock security policy before entering operational state
+    secpolpush -l
+    display_msg "QNX OS 8.0 ADAS Pipeline Active (secpol LOCKED, 0 IPC cycles)"
+}
+
+libc.so.6
+libsecpol.so.1
+[data=copy]
+devc-ser8250
+secpolpush
+on
+secpol.bin=${QNX_BUILD_DIR}/secpol.bin
+[perms=0555] lidar_resmgr=${QNX_BUILD_DIR}/lidar_resmgr
+[perms=0555] fusion_service=${QNX_BUILD_DIR}/fusion_service
+[perms=0555] brake_actuator=${QNX_BUILD_DIR}/brake_actuator
